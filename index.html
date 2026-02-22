@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes">
+  <title>крестики & нолики · fresh</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, sans-serif;
+    }
+
+    body {
+      min-height: 100vh;
+      /* Новый тёплый градиент — персиково-розовый, мягкий и молодёжный */
+      background: linear-gradient(145deg, #fbe9e7 0%, #ffd9ce 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    /* главный контейнер — мягкий, скруглённый */
+    .game-card {
+      max-width: 680px;
+      width: 100%;
+      background: rgba(255, 250, 245, 0.7);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-radius: 48px;
+      padding: 32px 24px 24px 24px;
+      box-shadow: 0 20px 40px -12px rgba(140, 80, 60, 0.25),
+                  0 2px 6px rgba(255, 255, 255, 0.8) inset,
+                  0 -2px 4px rgba(0, 0, 0, 0.02) inset;
+      border: 1px solid rgba(255, 255, 255, 0.8);
+      transition: border-radius 0.2s;
+    }
+
+    /* адаптив: на телефоне меньше паддинг, чуть уже скругление */
+    @media (max-width: 480px) {
+      .game-card {
+        padding: 24px 16px 20px 16px;
+        border-radius: 36px;
+      }
+    }
+
+    h1 {
+      font-size: clamp(2rem, 8vw, 2.8rem);
+      font-weight: 500;
+      letter-spacing: -0.02em;
+      color: #4d3a3a;
+      margin-bottom: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    h1 span {
+      background: #fffffff0;
+      padding: 4px 18px 8px 18px;
+      border-radius: 60px;
+      font-weight: 430;
+      font-size: 0.9em;
+      box-shadow: 0 2px 6px #00000010;
+      color: #6b4f4f;
+      border: 1px solid #ffffff;
+    }
+
+    /* меню компактное */
+    .menu-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 12px 18px;
+      margin-bottom: 28px;
+      background: transparent;
+    }
+
+    .pill-group {
+      display: flex;
+      background: #faeae5;
+      border-radius: 60px;
+      padding: 4px;
+      border: 1px solid #ffffff;
+      box-shadow: 0 4px 12px rgba(160, 100, 80, 0.1);
+    }
+
+    .pill {
+      background: transparent;
+      border: none;
+      padding: 10px 22px;
+      border-radius: 50px;
+      font-size: 1rem;
+      font-weight: 500;
+      color: #6a4e4e;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      white-space: nowrap;
+      border: 1px solid transparent;
+    }
+
+    .pill.active {
+      background: white;
+      color: #4d3535;
+      box-shadow: 0 6px 14px rgba(150, 80, 60, 0.15), 0 0 0 1px #ffffff;
+      font-weight: 530;
+    }
+
+    .pill:not(.active):hover {
+      background: #fffcfae0;
+      color: #4f3a3a;
+    }
+
+    /* доска */
+    .board {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin: 30px 0 30px;
+      padding: 4px;
+    }
+
+    /* клетка: светлая, с тёплым оттенком */
+    .cell {
+      aspect-ratio: 1 / 1;
+      background: #fffcf9db;
+      backdrop-filter: blur(4px);
+      border-radius: 26px;
+      box-shadow: 0 12px 22px -10px rgba(140, 80, 60, 0.25),
+                  inset 0 -3px 0 rgba(0,0,0,0.02),
+                  inset 0 0 0 1px rgba(255, 255, 255, 0.9);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.22s cubic-bezier(0.18, 0.9, 0.32, 1.1);
+      cursor: pointer;
+      color: #563f3f;
+      font-size: clamp(3.2rem, 12vw, 5rem);
+      font-weight: 360;
+      transform: translateY(0);
+      border: 1px solid #ffffff;
+      position: relative;
+      line-height: 1;
+    }
+
+    /* всплытие при наведении */
+    .cell:hover {
+      transform: translateY(-8px) scale(1.01);
+      box-shadow: 0 22px 28px -14px #a4675b, 0 0 0 2px rgba(255, 255, 255, 1);
+      background: white;
+    }
+
+    /* псевдоэлемент для призрачного символа (X или O) */
+    .cell::before {
+      content: attr(data-preview);
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: inherit;
+      color: #d9b2a8;  /* призрачный тёплый оттенок */
+      font-weight: 300;
+      opacity: 0;
+      transition: opacity 0.15s;
+      z-index: 1;
+      pointer-events: none;
+    }
+
+    .cell:hover::before {
+      opacity: 0.45;
+    }
+
+    /* занятая клетка */
+    .cell.filled {
+      background: #ffffff;
+      box-shadow: 0 6px 14px rgba(0,0,0,0.03), inset 0 -2px 0 #ecd8d0;
+    }
+    .cell.filled:hover {
+      transform: translateY(-4px);
+    }
+    .cell.filled:hover::before {
+      opacity: 0;
+    }
+    .cell.filled::before {
+      display: none;
+    }
+
+    /* нижняя панель (статус + кнопка) */
+    .footer-panel {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 20px 12px;
+      background: #fffffff0;
+      backdrop-filter: blur(8px);
+      border-radius: 60px;
+      padding: 10px 16px 10px 24px;
+      border: 1px solid #ffffff;
+      box-shadow: 0 8px 18px -12px #a4675b;
+      margin-bottom: 20px;
+    }
+
+    .turn-box {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 1.4rem;
+      color: #563f3f;
+    }
+
+    .turn-badge {
+      background: #faeae5;
+      border-radius: 60px;
+      padding: 6px 20px;
+      font-size: 1.8rem;
+      line-height: 1;
+      box-shadow: 0 2px 10px #0000000c;
+      border: 1px solid #ffffff;
+    }
+
+    .restart {
+      background: white;
+      border: none;
+      border-radius: 50px;
+      padding: 12px 32px;
+      font-size: 1.2rem;
+      font-weight: 520;
+      color: #563f3f;
+      cursor: pointer;
+      transition: 0.16s;
+      box-shadow: 0 6px 16px rgba(150, 80, 60, 0.1);
+      border: 1px solid #ffe7e0;
+      letter-spacing: -0.2px;
+    }
+
+    .restart:hover {
+      background: #fff9f7;
+      box-shadow: 0 12px 22px -8px #b27a6e;
+      border-color: #ffcec2;
+    }
+
+    .status-message {
+      font-size: 1.25rem;
+      font-weight: 420;
+      color: #5d4343;
+      padding-left: 10px;
+      min-height: 2.8rem;
+      margin-bottom: 10px;
+    }
+
+    /* стиль для ссылки на Telegram — минималистично, но в общем стиле */
+    .tg-link {
+      text-align: center;
+      margin-top: 12px;
+      margin-bottom: 4px;
+    }
+
+    .tg-link a {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: #fffefce0;
+      backdrop-filter: blur(4px);
+      padding: 10px 24px;
+      border-radius: 60px;
+      color: #6b4f4f;
+      text-decoration: none;
+      font-size: 1.1rem;
+      font-weight: 460;
+      border: 1px solid #ffffff;
+      box-shadow: 0 4px 12px rgba(160, 90, 70, 0.15);
+      transition: 0.18s;
+    }
+
+    .tg-link a:hover {
+      background: white;
+      box-shadow: 0 8px 18px rgba(140, 70, 50, 0.2);
+      transform: scale(1.01);
+      color: #3f2e2e;
+    }
+
+    /* адаптив для планшетов */
+    @media (max-width: 500px) {
+      .board {
+        gap: 10px;
+      }
+      .cell {
+        border-radius: 22px;
+      }
+      .pill {
+        padding: 8px 16px;
+        font-size: 0.9rem;
+      }
+      .footer-panel {
+        padding: 8px 12px 8px 20px;
+      }
+      .turn-badge {
+        font-size: 1.5rem;
+        padding: 3px 14px;
+      }
+      .restart {
+        padding: 8px 22px;
+        font-size: 1rem;
+      }
+    }
+
+    /* совсем маленькие */
+    @media (max-width: 360px) {
+      .menu-row {
+        flex-direction: column;
+        align-items: stretch;
+      }
+      .pill-group {
+        justify-content: center;
+      }
+    }
+  </style>
+</head>
+<body>
+<div class="game-card">
+  <h1>
+    <span>✧</span> tic‑tac‑toe <span>✧</span>
+  </h1>
+
+  <!-- компактное меню -->
+  <div class="menu-row">
+    <div class="pill-group">
+      <button class="pill active" data-mode="twoPlayer">👥 два игрока</button>
+      <button class="pill" data-mode="ai">🤖 против ИИ</button>
+    </div>
+    <div class="pill-group">
+      <button class="pill active" data-diff="easy">легко</button>
+      <button class="pill" data-diff="medium">средне</button>
+      <button class="pill" data-diff="hard">сложно</button>
+    </div>
+  </div>
+
+  <!-- игровое поле (3x3) -->
+  <div class="board" id="board"></div>
+
+  <!-- нижний блок -->
+  <div class="footer-panel">
+    <div class="turn-box">
+      <span class="turn-badge" id="turnIcon">❌</span>
+      <span id="turnText">ходят крестики</span>
+    </div>
+    <button class="restart" id="restart">↻ новая игра</button>
+  </div>
+  <div class="status-message" id="message"></div>
+
+  <!-- ссылка на Telegram -->
+  <div class="tg-link">
+    <a href="https://t.me/xyitalogansa" target="_blank" rel="noopener noreferrer">
+      <span>📱</span> @xyitalogansa
+    </a>
+  </div>
+</div>
+
+<script>
+  (function() {
+    // ---------- СОСТОЯНИЕ ----------
+    const boardEl = document.getElementById('board');
+    const turnIcon = document.getElementById('turnIcon');
+    const turnText = document.getElementById('turnText');
+    const messageEl = document.getElementById('message');
+    const restartBtn = document.getElementById('restart');
+
+    let board = Array(9).fill(null);
+    let currentPlayer = 'X';      // X всегда начинает
+    let gameOver = false;
+    let mode = 'twoPlayer';       // 'twoPlayer' или 'ai'
+    let difficulty = 'easy';      // 'easy', 'medium', 'hard'
+    let aiThinking = false;
+
+    // Кнопки
+    const modePills = document.querySelectorAll('[data-mode]');
+    const diffPills = document.querySelectorAll('[data-diff]');
+
+    // Создать клетки
+    function buildBoard() {
+      boardEl.innerHTML = '';
+      for (let i = 0; i < 9; i++) {
+        const cell = document.createElement('div');
+        cell.className = 'cell';
+        cell.dataset.index = i;
+        cell.dataset.preview = '';
+        cell.addEventListener('click', cellHandler);
+        boardEl.appendChild(cell);
+      }
+    }
+    buildBoard();
+
+    // Отрисовка
+    function render() {
+      const cells = document.querySelectorAll('.cell');
+      cells.forEach((cell, idx) => {
+        const mark = board[idx];
+        cell.textContent = mark || '';
+        if (mark) {
+          cell.classList.add('filled');
+          cell.dataset.preview = '';
+        } else {
+          cell.classList.remove('filled');
+          // предпросмотр (только когда игра активна и не думает ИИ)
+          if (!gameOver && !aiThinking) {
+            if (mode === 'twoPlayer') {
+              cell.dataset.preview = currentPlayer;
+            } else { // режим ai: человек только X, показываем preview только для X
+              if (currentPlayer === 'X') cell.dataset.preview = 'X';
+              else cell.dataset.preview = ''; // во время хода ИИ — ничего
+            }
+          } else {
+            cell.dataset.preview = '';
+          }
+        }
+      });
+      updateStatus();
+    }
+
+    function updateStatus() {
+      if (gameOver) return;
+      if (mode === 'ai') {
+        if (currentPlayer === 'X') {
+          turnIcon.textContent = '❌';
+          turnText.textContent = 'твой ход';
+        } else {
+          turnIcon.textContent = '⭕';
+          turnText.textContent = 'ии думает...';
+        }
+      } else {
+        turnIcon.textContent = currentPlayer === 'X' ? '❌' : '⭕';
+        turnText.textContent = currentPlayer === 'X' ? 'крестики' : 'нолики';
+      }
+    }
+
+    // проверка победы / ничьей
+    function getWinner() {
+      const lines = [
+        [0,1,2],[3,4,5],[6,7,8],
+        [0,3,6],[1,4,7],[2,5,8],
+        [0,4,8],[2,4,6]
+      ];
+      for (let [a,b,c] of lines) {
+        if (board[a] && board[a] === board[b] && board[a] === board[c]) return board[a];
+      }
+      if (board.every(cell => cell !== null)) return 'draw';
+      return null;
+    }
+
+    // клик по клетке
+    function cellHandler(e) {
+      const index = e.currentTarget.dataset.index;
+      if (gameOver || aiThinking) return;
+      if (board[index] !== null) return;
+      if (mode === 'ai' && currentPlayer !== 'X') return; // в режиме ИИ человек только X
+
+      commitMove(index, currentPlayer);
+    }
+
+    // выполнить ход (установить символ)
+    function commitMove(index, player) {
+      if (gameOver || board[index] !== null || player !== currentPlayer) return;
+
+      board[index] = player;
+
+      const winner = getWinner();
+      if (winner) {
+        gameOver = true;
+        if (winner === 'draw') messageEl.textContent = '🤝 ничья';
+        else messageEl.textContent = winner === 'X' ? '❌ победили крестики' : '⭕ победили нолики';
+        render();
+        return;
+      }
+
+      // переключить игрока
+      currentPlayer = (currentPlayer === 'X' ? 'O' : 'X');
+      render();
+
+      // если теперь очередь ИИ (O) и не gameOver
+      if (mode === 'ai' && currentPlayer === 'O' && !gameOver) {
+        aiTurn();
+      }
+    }
+
+    // ----- ИИ -----
+    function aiTurn() {
+      if (gameOver || currentPlayer !== 'O') return;
+      aiThinking = true;
+      render(); // убираем предпросмотр
+
+      setTimeout(() => {
+        if (gameOver || currentPlayer !== 'O') {
+          aiThinking = false;
+          render();
+          return;
+        }
+
+        const available = board.reduce((acc, val, idx) => val === null ? [...acc, idx] : acc, []);
+        if (available.length === 0) {
+          aiThinking = false;
+          render();
+          return;
+        }
+
+        let move = -1;
+
+        if (difficulty === 'easy') {
+          const rand = Math.floor(Math.random() * available.length);
+          move = available[rand];
+        } else if (difficulty === 'medium') {
+          move = findWinningMove('O') ?? findWinningMove('X') ?? (board[4] === null ? 4 : null) ?? available[Math.floor(Math.random() * available.length)];
+        } else { // hard
+          move = findWinningMove('O') ?? findWinningMove('X') ?? bestPosition() ?? available[Math.floor(Math.random() * available.length)];
+        }
+
+        if (move !== -1 && board[move] === null) {
+          board[move] = 'O';
+
+          const w = getWinner();
+          if (w) {
+            gameOver = true;
+            if (w === 'draw') messageEl.textContent = '🤝 ничья';
+            else messageEl.textContent = '⭕ ии победил';
+          } else {
+            currentPlayer = 'X';
+          }
+        } else {
+          // fallback: случайный
+          const fallback = available[Math.floor(Math.random() * available.length)];
+          if (fallback !== undefined) board[fallback] = 'O';
+          const w2 = getWinner();
+          if (w2) {
+            gameOver = true;
+            messageEl.textContent = w2 === 'draw' ? '🤝 ничья' : '⭕ ии победил';
+          } else {
+            currentPlayer = 'X';
+          }
+        }
+
+        aiThinking = false;
+        render();
+      }, 200); // плавная задержка
+    }
+
+    function findWinningMove(symbol) {
+      for (let i = 0; i < 9; i++) {
+        if (board[i] === null) {
+          board[i] = symbol;
+          const winner = getWinner();
+          board[i] = null;
+          if (winner === symbol) return i;
+        }
+      }
+      return null;
+    }
+
+    function bestPosition() {
+      if (board[4] === null) return 4;
+      const corners = [0,2,6,8].filter(i => board[i] === null);
+      if (corners.length) return corners[Math.floor(Math.random() * corners.length)];
+      return null;
+    }
+
+    // Сброс игры
+    function reset() {
+      board = Array(9).fill(null);
+      currentPlayer = 'X';
+      gameOver = false;
+      aiThinking = false;
+      messageEl.textContent = '';
+      render();
+    }
+
+    // Переключение режимов
+    modePills.forEach(btn => {
+      btn.addEventListener('click', () => {
+        modePills.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        mode = btn.dataset.mode;
+        reset();
+      });
+    });
+
+    diffPills.forEach(btn => {
+      btn.addEventListener('click', () => {
+        diffPills.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        difficulty = btn.dataset.diff;
+        // не сбрасываем, просто меняем сложность
+      });
+    });
+
+    restartBtn.addEventListener('click', reset);
+
+    // инициализация
+    reset();
+  })();
+</script>
+</body>
+</html>
